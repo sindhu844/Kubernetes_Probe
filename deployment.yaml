@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: my-app-deployment1  #the name here represent our pod, deployment name
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: my-app
+
+  template:
+    metadata:
+      labels:
+        app: my-app
+
+    spec:
+      containers:
+        - name: my-app-container
+          image: containerizeapplication:v2
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
