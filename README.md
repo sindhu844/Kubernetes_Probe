@@ -1,164 +1,156 @@
-# Kubernetes Application Deployment using Docker and Minikube
+# Kubernetes Liveness and Readiness Probes
 
 ## Project Overview
 
-This project demonstrates how to containerize a sample React website using Docker and deploy it to a local Kubernetes cluster using Minikube.
+This project demonstrates how Kubernetes uses **Liveness Probes** and **Readiness Probes** to monitor container health and manage application availability.
 
-The objective was to understand the fundamentals of Kubernetes, including Deployments, Pods, Services, replica management, and self-healing.
+The application is a React-based website containerized using Docker and deployed to a local Kubernetes cluster using Minikube.
+
+Kubernetes health probes help ensure that unhealthy containers are restarted when necessary and that traffic is sent only to application instances that are ready to serve requests.
+
+## Objectives
+
+- Understand Kubernetes health monitoring.
+- Implement Liveness and Readiness Probes in a Deployment.
+- Configure HTTP health checks.
+- Understand how Kubernetes handles failed health checks.
+- Verify probe behavior using `kubectl` commands.
 
 ## Technologies Used
 
-- **React** – Frontend application
-- **Docker** – Containerization
-- **Dockerfile** – Building the Docker image
-- **Kubernetes** – Container orchestration
-- **Minikube** – Local Kubernetes cluster
-- **kubectl** – Kubernetes command-line tool
-- **YAML** – Kubernetes resource configuration
+- React – Frontend application
+- Docker – Containerization
+- Nginx – Web server
+- Kubernetes – Container orchestration
+- Minikube – Local Kubernetes cluster
+- kubectl – Kubernetes command-line tool
+- YAML – Kubernetes configuration
 
-## Project Architecture
+## Architecture
 
-React Application → Dockerfile → Docker Image → Kubernetes Deployment → Pods → Kubernetes Service → Browser
+1. React application is packaged into a Docker image.
+2. Kubernetes Deployment creates application Pods.
+3. Each Pod runs the application using Nginx on port 80.
+4. Liveness Probe checks whether the application is alive.
+5. Readiness Probe checks whether the application can receive traffic.
+6. Kubernetes takes appropriate action based on probe results.
+
+## Understanding Kubernetes Probes
+
+### 1. Liveness Probe
+
+A Liveness Probe checks whether a container is still functioning.
+
+- If the health check succeeds, the container continues running.
+- If the health check repeatedly fails, Kubernetes restarts the container.
+
+**Purpose:** Detect and recover from an application that has become unhealthy or stuck.
+
+### 2. Readiness Probe
+
+A Readiness Probe checks whether a container is ready to handle incoming requests.
+
+- If the health check succeeds, the Pod is marked Ready.
+- If the health check fails, the Pod is marked NotReady.
+- Kubernetes stops sending Service traffic to that unready Pod.
+- The container is not restarted just because its Readiness Probe fails.
+
+**Purpose:** Prevent traffic from reaching an application that is not ready to serve requests.
+
+## Probe Configuration
+
+The following configuration was added to the Kubernetes Deployment YAML file:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 3
+```
 
 ## Implementation Steps
 
-### 1. Create a React Application
+### Step 1: Deploy the Application
 
-Created a sample website using React to use as the application for this project.
+Deploy the React application using the Kubernetes Deployment YAML file.
 
-### 2. Create a Docker Image
-
-Created a Dockerfile to package the React application into a Docker image.
-
-Built the Docker image using:
-
-```bash
-docker build -t my-app:v1 .
-```
-
-### 3. Start Minikube
-
-Started the local Kubernetes cluster:
-
-```bash
-minikube start
-```
-
-Verified the cluster:
-
-```bash
-kubectl get nodes
-```
-
-### 4. Load the Docker Image into Minikube
-
-Made the locally built Docker image available to the Minikube cluster:
-
-```bash
-minikube image load my-app:v1
-```
-
-### 5. Create Kubernetes Deployment
-
-Created a `deployment.yaml` file to deploy the application.
-
-Configured:
-- Deployment name
-- Two replicas
-- Container image
-- Container port
-- Pod labels and selectors
-
-Applied the Deployment:
-
-```bash
+```powershell
 kubectl apply -f deployment.yaml
 ```
 
-Verified the Deployment and Pods:
+### Step 2: Verify Pods
 
-```bash
-kubectl get deployments
+```powershell
 kubectl get pods
 ```
 
-### 6. Create Kubernetes Service
+Check that the application Pods are running.
 
-Created a `service.yaml` file to expose the application and provide network access to the Pods.
+### Step 3: Verify Probe Configuration
 
-Applied the Service:
-
-```bash
-kubectl apply -f service.yaml
+```powershell
+kubectl describe pod <pod-name>
 ```
 
-Verified the Service:
+Check the Liveness and Readiness Probe configuration and their events.
 
-```bash
-kubectl get services
+### Step 4: Check Application Logs
+
+```powershell
+kubectl logs <pod-name>
 ```
 
-### 7. Access the Application
+Review the Nginx startup logs.
 
-Used the following command to access the React website:
+### Step 5: Verify Pod Readiness
 
-```bash
-minikube service my-app-service
+```powershell
+kubectl get pods
 ```
 
-The command opened the application in the browser through the Kubernetes Service.
+Check the `READY` column. For example, `1/1` indicates that the Pod's one container is ready.
 
 ## Testing and Validation
 
-### 1. Multiple Pod Replicas
+The following scenarios help validate probe behavior.
 
-Configured two replicas in the Deployment.
+### Scenario 1: Application is Healthy
 
-Verified that Kubernetes created two Pods running the application.
+- Both probes successfully receive HTTP responses.
+- The container continues running.
+- The Pod remains Ready.
+- The Service can route traffic to the Pod.
 
-### 2. Kubernetes Self-Healing
+### Scenario 2: Readiness Probe Fails
 
-Tested Kubernetes self-healing by manually deleting one of the running Pods.
+- Kubernetes marks the Pod as NotReady.
+- The Pod is removed from the ready Service endpoints.
+- The container continues running.
+- Kubernetes does not restart the container because of the Readiness Probe failure alone.
 
-```bash
-kubectl delete pod <pod-name>
-```
+### Scenario 3: Liveness Probe Fails
 
-Observed the Pods:
+- Kubernetes detects repeated health-check failures.
+- The container is restarted.
+- Kubernetes attempts to recover the application.
 
-```bash
-kubectl get pods
-```
-# Output
-![React Application Output](screenshots/kubernetes_output.png)
-
-**Observation:**
-
-- Kubernetes detected that one Pod was deleted.
-- The ReplicaSet identified that the actual number of replicas was below the desired count.
-- A replacement Pod was automatically created.
-- The Deployment returned to its desired state of two replicas.
-
-This demonstrated Kubernetes' ability to maintain the desired state of an application.
-
-## Key Learnings
-
-Through this project, I gained hands-on experience with:
-
-- Creating Docker images using Dockerfiles.
-- Loading local Docker images into Minikube.
-- Deploying containerized applications using Kubernetes.
-- Understanding Pods, Deployments, ReplicaSets, and Services.
-- Configuring replicas using Kubernetes YAML files.
-- Understanding Pod labels, selectors, and metadata.
-- Exposing applications through Kubernetes Services.
-- Testing Kubernetes self-healing and replica management.
-- Using kubectl commands to deploy, monitor, and troubleshoot applications.
+**Note:** The scenarios describe expected Kubernetes behavior. They should be reproduced and verified in the cluster before being marked as completed test cases.
 
 ## Conclusion
 
-Successfully containerized a React application using Docker and deployed it to a local Kubernetes cluster using Minikube.
+This POC demonstrates how Kubernetes health probes improve application reliability and availability.
 
-Verified application accessibility through a Kubernetes Service and tested automatic Pod replacement by deleting a running Pod.
-
-This project provided practical experience with the fundamentals of Kubernetes container orchestration and application deployment.
+Liveness Probes help Kubernetes recover unhealthy containers, while Readiness Probes ensure that traffic is routed only to Pods that are ready to serve requests.
